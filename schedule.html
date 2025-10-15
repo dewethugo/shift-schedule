@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Incident Commander Shift Schedule</title>
+    <style>
+        :root {
+            --bg-primary: #ffffff;
+            --bg-secondary: #f5f5f5;
+            --bg-tertiary: #e9ecef;
+            --text-primary: #212529;
+            --text-secondary: #6c757d;
+            --border-color: #dee2e6;
+            --morning-color: #fff3cd;
+            --afternoon-color: #cfe2ff;
+            --night-color: #d1e7dd;
+            --weekend-color: #f8d7da;
+            --override-color: #dc3545;
+            --shadow: rgba(0, 0, 0, 0.1);
+        }
+        [data-theme="dark"] {
+            --bg-primary: #1a1a1a;
+            --bg-secondary: #2d2d2d;
+            --bg-tertiary: #3a3a3a;
+            --text-primary: #e9ecef;
+            --text-secondary: #adb5bd;
+            --border-color: #495057;
+            --morning-color: #5a4a00;
+            --afternoon-color: #003d82;
+            --night-color: #0d4d2d;
+            --weekend-color: #5a1a1a;
+            --override-color: #ff6b6b;
+            --shadow: rgba(255, 255, 255, 0.1);
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: var(--bg-secondary); color: var(--text-primary); line-height: 1.6; transition: background-color 0.3s, color 0.3s; }
+        .container { max-width: 1400px; margin: 0 auto; padding: 20px; }
+        header { background-color: var(--bg-primary); padding: 20px; border-radius: 10px; box-shadow: 0 2px 10px var(--shadow); margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px; }
+        h1 { color: var(--text-primary); font-size: 24px; }
+        .header-controls { display: flex; gap: 15px; align-items: center; flex-wrap: wrap; }
+        .btn { padding: 10px 20px; border: none; border-radius: 5px; cursor: pointer; font-size: 14px; transition: all 0.3s; font-weight: 500; }
+        .btn-primary { background-color: #0d6efd; color: white; }
+        .btn-primary:hover { background-color: #0b5ed7; }
+        .btn-secondary { background-color: #6c757d; color: white; }
+        .btn-secondary:hover { background-color: #5c636a; }
+        .btn-success { background-color: #198754; color: white; }
+        .btn-success:hover { background-color: #157347; }
+        .theme-toggle { background-color: var(--bg-tertiary); color: var(--text-primary); border: 2px solid var(--border-color); }
+        .theme-toggle:hover { background-color: var(--bg-secondary); }
+        .tabs { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+        .tab { padding: 12px 24px; background-color: var(--bg-primary); border: 2px solid var(--border-color); border-radius: 5px; cursor: pointer; transition: all 0.3s; font-weight: 500; }
+        .tab.active { background-color: #0d6efd; color: white; border-color: #0d6efd; }
+        .tab:hover:not(.active) { background-color: var(--bg-tertiary); }
+        .content-section { display: none; }
+        .content-section.active { display: block; }
+        .schedule-grid { background-color: var(--bg-primary); padding: 20px; border-radius: 10px; box-shadow: 0 2px 10px var(--shadow); overflow-x: auto; }
+        .week-selector { display: flex; gap: 10px; margin-bottom: 20px; align-items: center; flex-wrap: wrap; }
+        .week-selector input { padding: 8px; border: 2px solid var(--border-color); border-radius: 5px; background-color: var(--bg-secondary); color: var(--text-primary); }
+        table { width: 100%; border-collapse: collapse; min-width: 800px; }
+        th, td { padding: 12px; text-align: left; border: 1px solid var(--border-color); }
+        th { background-color: var(--bg-tertiary); font-weight: 600; }
+        .shift-cell { cursor: pointer; transition: all 0.3s; position: relative; }
+        .shift-cell:hover { opacity: 0.8; }
+        .shift-cell.morning { background-color: var(--morning-color); }
+        .shift-cell.afternoon { background-color: var(--afternoon-color); }
+        .shift-cell.night { background-color: var(--night-color); }
+        .shift-cell.weekend { background-color: var(--weekend-color); }
+        .shift-cell.override { border: 3px solid var(--override-color); font-weight: bold; }
+        .shift-cell.override::after { content: "⚠"; position: absolute; top: 2px; right: 5px; color: var(--override-color); font-size: 16px; }
+        .modal { display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0, 0, 0, 0.5); }
+        .modal-content { background-color: var(--bg-primary); margin: 5% auto; padding: 30px; border-radius: 10px; width: 90%; max-width: 500px; box-shadow: 0 4px 20px var(--shadow); }
+        .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+        .close { font-size: 28px; font-weight: bold; cursor: pointer; color: var(--text-secondary); }
+        .close:hover { color: var(--text-primary); }
+        .form-group { margin-bottom: 15px; }
+        .form-group label { display: block; margin-bottom: 5px; font-weight: 500; }
+        .form-group select, .form-group input { width: 100%; padding: 10px; border: 2px solid var(--border-color); border-radius: 5px; background-color: var(--bg-secondary); color: var(--text-primary); font-size: 14px; }
+        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; margin-top: 20px; }
+        .stat-card { background-color: var(--bg-primary); padding: 20px; border-radius: 10px; box-shadow: 0 2px 10px var(--shadow); }
+        .stat-card h3 { margin-bottom: 15px; color: var(--text-primary); border-bottom: 2px solid var(--border-color); padding-bottom: 10px; }
+        .stat-item { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--border-color); }
+        .stat-item:last-child { border-bottom: none; }
+        .stat-label { font-weight: 500; }
+        .stat-value { font-weight: bold; color: #0d6efd; }
+        .log-table { background-color: var(--bg-primary); padding: 20px; border-radius: 10px; box-shadow: 0 2px 10px var(--shadow); overflow-x: auto; }
+        .log-entry { padding: 12px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+        .log-entry:last-child { border-bottom: none; }
+        .log-timestamp { color: var(--text-secondary); font-size: 12px; }
+        .log-action { font-weight: 500; }
+        .log-user { color: #0d6efd; font-weight: 500; }
+        .filter-section { background-color: var(--bg-primary); padding: 20px; border-radius: 10px; box-shadow: 0 2px 10px var(--shadow); margin-bottom: 20px; }
+        .filter-controls { display: flex; gap: 15px; flex-wrap: wrap; align-items: center; }
+        .legend { display: flex; gap: 20px; margin-bottom: 20px; flex-wrap: wrap; }
+        .legend-item { display: flex; align-items: center; gap: 8px; }
+        .legend-color { width: 30px; height: 20px; border-radius: 3px; border: 1px solid var(--border-color); }
+        .user-input { margin-bottom: 20px; background-color: var(--bg-primary); padding: 15px; border-radius: 10px; box-shadow: 0 2px 10px var(--shadow); }
+        .alert { padding: 12px 20px; border-radius: 5px; margin-bottom: 15px; }
+        .alert-warning { background-color: #fff3cd; color: #856404; border: 1px solid #ffeaa7; }
+        [data-theme="dark"] .alert-warning { background-color: #5a4a00; color: #ffeaa7; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🚨 Incident Commander Shift Schedule</h1>
+            <div class="header-controls">
+                <button class="btn theme-toggle" id="themeBtn">🌓 Toggle Dark Mode</button>
+                <button class="btn btn-success" id="exportBtn">📥 Export</button>
+                <button class="btn btn-primary" id="userBtn">👤 Set Name</button>
+            </div>
+        </header>
+        <div class="user-input" id="userInputSection">
+            <div class="alert alert-warning">⚠️ Please set your name before making changes.</div>
+            <div class="form-group">
+                <label>Your Name:</label>
+                <input type="text" id="currentUserName" placeholder="Enter your name">
+                <button class="btn btn-primary" id="saveNameBtn" style="margin-top:10px;">Save Name</button>
+            </div>
+        </div>
+        <div class="tabs">
+            <div class="tab active" data-tab="schedule">📅 Schedule</div>
+            <div class="tab" data-tab="stats">📊 Statistics</div>
+            <div class="tab" data-tab="logs">📝 Change Log</div>
+        </div>
+        <div id="scheduleSection" class="content-section active">
+            <div class="legend">
+                <div class="legend-item"><div class="legend-color" style="background-color:var(--morning-color);"></div><span>Morning (07:00-15:00)</span></div>
+                <div class="legend-item"><div class="legend-color" style="background-color:var(--afternoon-color);"></div><span>Afternoon (15:00-23:00)</span></div>
+                <div class="legend-item"><div class="legend-color" style="background-color:var(--night-color);"></div><span>Night Standby (23:00-07:00)</span></div>
+                <div class="legend-item"><div class="legend-color" style="background-color:var(--weekend-color);"></div><span>Weekend Standby</span></div>
+                <div class="legend-item"><div class="legend-color" style="border:3px solid var(--override-color);"></div><span>⚠ Override</span></div>
+            </div>
+            <div class="week-selector">
+                <button class="btn btn-secondary" id="prevWeekBtn">◀ Previous</button>
+                <input type="week" id="weekPicker">
+                <button class="btn btn-secondary" id="nextWeekBtn">Next ▶</button>
+                <button class="btn btn-primary" id="todayBtn">Today</button>
+                <span id="weekDisplay" style="font-weight:bold;margin-left:10px;"></span>
+            </div>
+            <div class="schedule-grid">
+                <table id="scheduleTable">
+                    <thead>
+                        <tr>
+                            <th>Day</th>
+                            <th>Date</th>
+                            <th>Morning<br>(07:00-15:00)</th>
+                            <th>Afternoon 1<br>(15:00-23:00)</th>
+                            <th>Afternoon 2<br>(15:00-23:00)</th>
+                            <th>Night Standby<br>(23:00-07:00)</th>
+                            <th>Weekend Standby</th>
+                        </tr>
+                    </thead>
+                    <tbody id="scheduleBody"></tbody>
+                </table>
+            </div>
+        </div>
+        <div id="statsSection" class="content-section">
+            <div class="filter-section">
+                <h3>Filter Statistics</h3>
+                <div class="filter-controls">
+                    <button class="btn btn-secondary stat-filter" data-period="3months">3 Months</button>
+                    <button class="btn btn-secondary stat-filter" data-period="6months">6 Months</button>
+                    <button class="btn btn-secondary stat-filter" data-period="9months">9 Months</button>
+                    <button class="btn btn-secondary stat-filter" data-period="1year">1 Year</button>
+                    <div class="form-group" style="margin:0;">
+                        <label>Custom Range:</label>
+                        <input type="date" id="customStartDate">
+                        <input type="date" id="customEndDate">
+                        <button class="btn btn-primary" id="applyCustomBtn">Apply</button>
+                    </div>
+                </div>
+                <div id="currentFilter" style="margin-top:10px;font-weight:bold;"></div>
+            </div>
+            <div class="stats-grid" id="statsGrid"></div>
+        </div>
+        <div id="logsSection" class="content-section">
+            <div class="filter-section">
+                <h3>Change Log</h3>
+                <div class="filter-controls">
+                    <input type="date" id="logStartDate">
+                    <input type="date" id="logEndDate">
+                    <button class="btn btn-primary" id="filterLogsBtn">Filter</button>
+                    <button class="btn btn-secondary" id="clearLogFilterBtn">Clear</button>
+                </div>
+            </div>
+            <div class="log-table
+            <div class="log-table" id="logTable"></div>
+        </div>
+    </div>
+    <div id="editModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Edit Shift Assignment</h2>
+                <span class="close" id="closeEditModal">&times;</span>
+            </div>
+            <div class="form-group">
+                <label>Date:</label>
+                <input type="text" id="editDate" readonly>
+            </div>
+            <div class="form-group">
+                <label>Shift Type:</label>
+                <input type="text" id="editShiftType" readonly>
+            </div>
+            <div class="form-group">
+                <label>Assign To:</label>
+                <select id="editCommander">
+                    <option value="Nevash Reddy">Nevash Reddy</option>
+                    <option value="Jacques Cloete">Jacques Cloete</option>
+                    <option value="De Wet Hugo">De Wet Hugo</option>
+                    <option value="Ethan Hesqua">Ethan Hesqua</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>Reason:</label>
+                <input type="text" id="editReason" placeholder="Reason for change">
+            </div>
+            <button class="btn btn-primary" id="saveEditBtn">Save Changes</button>
+            <button class="btn btn-secondary" id="cancelEditBtn">Cancel</button>
+        </div>
+    </div>
+    <div id="userModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Set User Name</h2>
+                <span class="close" id="closeUserModal">&times;</span>
+            </div>
+            <div class="form-group">
+                <label>Your Name:</label>
+                <input type="text" id="modalUserName" placeholder="Enter your name">
+            </div>
+            <button class="btn btn-primary" id="saveModalUserBtn">Save</button>
+            <button class="btn btn-secondary" id="cancelUserModalBtn">Cancel</button>
+        </div>
+    </div>
+    <script>
+        const commanders = ['Nevash Reddy', 'Jacques Cloete', 'De Wet Hugo', 'Ethan Hesqua'];
+        let currentWeekStart = null;
+        let scheduleData = {};
+        let logData = [];
+        let currentUser = localStorage.getItem('currentUser') || '';
+        let currentEditCell = null;
+        let statsFilter = { type: '3months', start: null, end: null };
+
+        document.addEventListener('DOMContentLoaded', function() {
+            initializeApp();
+        });
+
+        function initializeApp() {
+            if (currentUser) {
+                document.getElementById('userInputSection').style.display = 'none';
+                document.getElementById('currentUserName').value = currentUser;
+            }
+            const savedTheme = localStorage.getItem('theme') || 'light';
+            document.documentElement.setAttribute('data-theme', savedTheme);
+            goToCurrentWeek();
+            loadFromLocalStorage();
+            if (Object.keys(scheduleData).length === 0) {
+                initializeSchedule();
+            }
+            renderSchedule();
+            updateStats();
+            renderLogs();
+            setupEventListeners();
+        }
+
+        function setupEventListeners() {
+            document.getElementById('themeBtn').addEventListener('click', toggleTheme);
+            document.getElementById('saveNameBtn').addEventListener('click', setUserName);
+            document.getElementById('prevWeekBtn').addEventListener('click', previousWeek);
+            document.getElementById('nextWeekBtn').addEventListener('click', nextWeek);
+            document.getElementById('todayBtn').addEventListener('click', goToCurrentWeek);
+            document.getElementById('exportBtn').addEventListener('click', exportSchedule);
+            document.getElementById('userBtn').addEventListener('click', showUserModal);
+            document.getElementById('weekPicker').addEventListener('change', selectWeek);
+            document.getElementById('closeEditModal').addEventListener('click', closeModal);
+            document.getElementById('saveEditBtn').addEventListener('click', saveEdit);
+            document.getElementById('cancelEditBtn').addEventListener('click', closeModal);
+            document.getElementById('closeUserModal').addEventListener('click', closeUserModal);
+            document.getElementById('saveModalUserBtn').addEventListener('click', saveUserName);
+            document.getElementById('cancelUserModalBtn').addEventListener('click', closeUserModal);
+            document.getElementById('applyCustomBtn').addEventListener('click', filterStatsCustom);
+            document.getElementById('filterLogsBtn').addEventListener('click', filterLogs);
+            document.getElementById('clearLogFilterBtn').addEventListener('click', clearLogFilter);
+            
+            document.querySelectorAll('.tab').forEach(tab => {
+                tab.addEventListener('click', function() {
+                    const tabName = this.getAttribute('data-tab');
+                    switchTab(tabName);
+                });
+            });
+
+            document.querySelectorAll('.stat-filter').forEach(btn => {
+                btn.addEventListener('click', function() {
+                    const period = this.getAttribute('data-period');
+                    filterStats(period);
+                });
+            });
+        }
+
+        function initializeSchedule() {
+            const startDate = getMonday(new Date());
+            const rotationPattern = [
+                { morning: 0, afternoon: [1, 2], night: 3, weekend: 0 },
+                { morning: 1, afternoon: [2, 3], night: 0, weekend: 1 },
+                { morning: 2, afternoon: [3, 0], night: 1, weekend: 2 },
+                { morning: 3, afternoon: [0, 1], night: 2, weekend: 3 }
+            ];
+            for (let week = 0; week < 52; week++) {
+                const weekDate = new Date(startDate);
+                weekDate.setDate(weekDate.getDate() + (week * 7));
+                const pattern = rotationPattern[week % 4];
+                const weekKey = getWeekKey(weekDate);
+                let adjustedPattern = { ...pattern };
+                if (week > 0) {
+                    const prevWeek = (week - 1) % 4;
+                    const prevPattern = rotationPattern[prevWeek];
+                    const weekendPerson = prevPattern.weekend;
+                    if (adjustedPattern.morning === weekendPerson) {
+                        const swapWith = adjustedPattern.afternoon[0];
+                        adjustedPattern.morning = swapWith;
+                        adjustedPattern.afternoon[0] = weekendPerson;
+                    } else if (adjustedPattern.night === weekendPerson) {
+                        const swapWith = adjustedPattern.afternoon[1];
+                        adjustedPattern.night = swapWith;
+                        adjustedPattern.afternoon[1] = weekendPerson;
+                    }
+                }
+                scheduleData[weekKey] = {
+                    monday: {
+                        morning: commanders[adjustedPattern.morning],
+                        afternoon1: commanders[adjustedPattern.afternoon[0]],
+                        afternoon2: commanders[adjustedPattern.afternoon[1]],
+                        night: commanders[adjustedPattern.night]
+                    },
+                    tuesday: {
+                        morning: commanders[adjustedPattern.morning],
+                        afternoon1: commanders[adjustedPattern.afternoon[0]],
+                        afternoon2: commanders[adjustedPattern.afternoon[1]],
+                        night: commanders[adjustedPattern.night]
+                    },
+                    wednesday: {
+                        morning: commanders[adjustedPattern.morning],
+                        afternoon1: commanders[adjustedPattern.afternoon[0]],
+                        afternoon2: commanders[adjustedPattern.afternoon[1]],
+                        night: commanders[adjustedPattern.night]
+                    },
+                    thursday: {
+                        morning: commanders[adjustedPattern.morning],
+                        afternoon1: commanders[adjustedPattern.afternoon[0]],
+                        afternoon2: commanders[adjustedPattern.afternoon[1]],
+                        night: commanders[adjustedPattern.night]
+                    },
+                    friday: {
+                        morning: commanders[adjustedPattern.morning],
+                        afternoon1: commanders[adjustedPattern.afternoon[0]],
+                        afternoon2: commanders[adjustedPattern.afternoon[1]],
+                        night: commanders[adjustedPattern.night]
+                    },
+                    weekend: commanders[adjustedPattern.weekend],
+                    overrides: {}
+                };
+            }
+            saveToLocalStorage();
+        }
+
+        function getMonday(date) {
+            const d = new Date(date);
+            const day = d.getDay();
+            const diff = d.getDate() - day + (day === 0 ? -6 : 1);
+            return new Date(d.setDate(diff));
+        }
+
+        function getWeekKey(date) {
+            const monday = getMonday(date);
+            return monday.toISOString().split('T')[0];
+        }
+
+        function goToCurrentWeek() {
+            currentWeekStart = getMonday(new Date());
+            updateWeekPicker();
+            renderSchedule();
+        }
+
+        function previousWeek() {
+            currentWeekStart.setDate(currentWeekStart.getDate() - 7);
+            updateWeekPicker();
+            renderSchedule();
+        }
+
+        function nextWeek() {
+            currentWeekStart.setDate(currentWeekStart.getDate() + 7);
+            updateWeekPicker();
+            renderSchedule();
+        }
+
+        function selectWeek() {
+            const weekInput = document.getElementById('weekPicker').value;
+            if (weekInput) {
+                const [year, week] = weekInput.split('-W');
+                currentWeekStart = getDateOfISOWeek(week, year);
+                renderSchedule();
+            }
+        }
+
+        function getDateOfISOWeek(w, y) {
+            const simple = new Date(y, 0, 1 + (w - 1) * 7);
+            const dow = simple.getDay();
+            const ISOweekStart = simple;
+            if (dow <= 4)
+                ISOweekStart.setDate(simple.getDate() - simple.getDay() + 1);
+            else
+                ISOweekStart.setDate(simple.getDate() + 8 - simple.getDay());
+            return ISOweekStart;
+        }
+
+        function updateWeekPicker() {
+            const weekNumber = getWeekNumber(currentWeekStart);
+            const year = currentWeekStart.getFullYear();
+            document.getElementById('weekPicker').value = `${year}-W${weekNumber.toString().padStart(2, '0')}`;
+            const endDate = new Date(currentWeekStart);
+            endDate.setDate(endDate.getDate() + 6);
+            document.getElementById('weekDisplay').textContent = `${formatDate(currentWeekStart)} - ${formatDate(endDate)}`;
+        }
+
+        function getWeekNumber(date) {
+            const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+            const dayNum = d.getUTCDay() || 7;
+            d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+            const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+            return Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+        }
+
+        function formatDate(date) {
+            const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+            return `${date.getDate()} ${months[date.getMonth()]} ${date.getFullYear()}`;
+        }
+
+        function renderSchedule() {
+            const weekKey = getWeekKey(currentWeekStart);
+            const weekData = scheduleData[weekKey];
+            if (!weekData) {
+                initializeWeek(weekKey);
+                renderSchedule();
+                return;
+            }
+            const tbody = document.getElementById('scheduleBody');
+            tbody.innerHTML = '';
+            const days = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'];
+            const dayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+            days.forEach((day, index) => {
+                const currentDate = new Date(currentWeekStart);
+                currentDate.setDate(currentDate.getDate() + index);
+                const row = document.createElement('tr');
+                const dayCell = document.createElement('td');
+                dayCell.innerHTML = `<strong>${dayNames[index]}</strong>`;
+                row.appendChild(dayCell);
+                const dateCell = document.createElement('td');
+                dateCell.textContent = formatDate(currentDate);
+                row.appendChild(dateCell);
+                const morningCell = createShiftCell(weekData[day].morning, weekKey, day, 'morning', currentDate, weekData.overrides[`${day}-morning`]);
+                row.appendChild(morningCell);
+                const afternoon1Cell = createShiftCell(weekData[day].afternoon1, weekKey, day, 'afternoon1', currentDate, weekData.overrides[`${day}-afternoon1`]);
+                row.appendChild(afternoon1Cell);
+                const afternoon2Cell = createShiftCell(weekData[day].afternoon2, weekKey, day, 'afternoon2', currentDate, weekData.overrides[`${day}-afternoon2`]);
+                row.appendChild(afternoon2Cell);
+                const nightCell = createShiftCell(weekData[day].night, weekKey, day, 'night', currentDate, weekData.overrides[`${day}-night`]);
+                row.appendChild(nightCell);
+                const weekendCell = document.createElement('td');
+                if (day === 'friday') {
+                    weekendCell.textContent = weekData.weekend;
+                    weekendCell.className = 'shift-cell weekend';
+                    if (weekData.overrides['weekend']) {
+                        weekendCell.classList.add('override');
+                    }
+                    weekendCell.onclick = () => openEditModal(weekKey, 'friday', 'weekend', currentDate);
+                } else {
+                    weekendCell.textContent = '-';
+                    weekendCell.style.backgroundColor = 'transparent';
+                }
+                row.appendChild(weekendCell);
+                tbody.appendChild(row);
+            });
+        }
+
+        function createShiftCell(commander, weekKey, day, shiftType, date, isOverride) {
+            const cell = document.createElement('td');
+            cell.textContent = commander;
+            cell.className = 'shift-cell';
+            if (shiftType.includes('morning')) {
+                cell.classList.add('morning');
+            } else if (shiftType.includes('afternoon')) {
+                cell.classList.add('afternoon');
+            } else if (shiftType.includes('night')) {
+                cell.classList.add('night');
+            }
+            if (isOverride) {
+                cell.classList.add('override');
+            }
+            cell.onclick = () => openEditModal(weekKey, day, shiftType, date);
+            return cell;
+        }
+
+        function initializeWeek(weekKey) {
+            const allWeeks = Object.keys(scheduleData).sort();
+            if (allWeeks.length === 0) {
+                initializeSchedule();
+                return;
+            }
+            const lastWeek = scheduleData[allWeeks[allWeeks.length - 1]];
+            const currentCommanders = [lastWeek.monday.morning, lastWeek.monday.afternoon1, lastWeek.monday.afternoon2, lastWeek.monday.night];
+            const rotated = [currentCommanders[3], currentCommanders[0], currentCommanders[1], currentCommanders[2]];
+            const weekendPerson = lastWeek.weekend;
+            let morning = rotated[0];
+            let afternoon1 = rotated[1];
+            let afternoon2 = rotated[2];
+            let night = rotated[3];
+            if (morning === weekendPerson) {
+                [morning, afternoon1] = [afternoon1, morning];
+            } else if (night === weekendPerson) {
+                [night, afternoon2] = [afternoon2, night];
+            }
+            scheduleData[weekKey] = {
+                monday: { morning, afternoon1, afternoon2, night },
+                tuesday: { morning, afternoon1, afternoon2, night },
+                wednesday: { morning, afternoon1, afternoon2, night },
+                thursday: { morning, afternoon1, afternoon2, night },
+                friday: { morning, afternoon1, afternoon2, night },
+                weekend: rotated[0],
+                overrides: {}
+            };
+            saveToLocalStorage();
+        }
+
+        function openEditModal(weekKey, day, shiftType, date) {
+            if (!currentUser) {
+                alert('Please set your name before making changes.');
+                showUserModal();
+                return;
+            }
+            const weekData = scheduleData[weekKey];
+            let currentCommander = '';
+            if (shiftType === 'weekend') {
+                currentCommander = weekData.weekend;
+            } else {
+                currentCommander = weekData[day][shiftType];
+            }
+            document.getElementById('editDate').value = formatDate(date);
+            document.getElementById('editShiftType').value = shiftType.replace(/\d/, ' $&').toUpperCase();
+            document.getElementById('editCommander').value = currentCommander;
+            document.getElementById('editReason').value = '';
+            currentEditCell = { weekKey, day, shiftType, date };
+            document.getElementById('editModal').style.display = 'block';
+        }
+
+        function closeModal() {
+            document.getElementById('editModal').style.display = 'none';
+            currentEditCell = null;
+        }
+
+        function saveEdit() {
+            if (!currentEditCell) return;
+            const { weekKey, day, shiftType, date } = currentEditCell;
+            const newCommander = document.getElementById('editCommander').value;
+            const reason = document.getElementById('editReason').value;
+            const weekData = scheduleData[weekKey];
+            let oldCommander = '';
+            if (shiftType === 'weekend') {
+                oldCommander = weekData.weekend;
+                weekData.weekend = newCommander;
+                weekData.overrides['weekend'] = true;
+            } else {
+                oldCommander = weekData[day][shiftType];
+                weekData[day][shiftType] = newCommander;
+                weekData.overrides[`${day}-${shiftType}`] = true;
+            }
+            const logEntry = {
+                timestamp: new Date().toISOString(),
+                user: currentUser,
+                action: `Changed ${shiftType} shift on ${formatDate(date)} from ${oldCommander} to ${newCommander}`,
+                reason: reason,
+                weekKey: weekKey,
+                day: day,
+                shiftType: shiftType
+            };
+            logData.unshift(logEntry);
+            saveToLocalStorage();
+            renderSchedule();
+            updateStats();
+            renderLogs();
+            closeModal();
+            alert('Shift updated successfully!');
+        }
+
+        function showUserModal() {
+            document.getElementById('modalUserName').value = currentUser;
+            document.getElementById('userModal').style.display = 'block';
+        }
+
+        function closeUserModal() {
+            document.getElementById('userModal').style.display = 'none';
+        }
+
+        function setUserName() {
+            const name = document.getElementById('currentUserName').value.trim();
+            if (name) {
+                currentUser = name;
+                localStorage.setItem('currentUser', name);
+                document.getElementById('userInputSection').style.display = 'none';
+                alert('User name set successfully!');
+            } else {
+                alert('Please enter a valid name.');
+            }
+        }
+
+        function saveUserName() {
+            const name = document.getElementById('modalUserName').value.trim();
+            if (name) {
+                currentUser = name;
+                localStorage.setItem('currentUser', name);
+                document.getElementById('currentUserName').value = name;
+                document.getElementById('userInputSection').style.display = 'none';
+                closeUserModal();
+                alert('User name updated successfully!');
+            } else {
+                alert('Please enter a valid name.');
+            }
+        }
+
+        function updateStats() {
+            const stats = calculateStats();
+            const statsGrid = document.getElementById('statsGrid');
+            statsGrid.innerHTML = '';
+            commanders.forEach(commander => {
+                const commanderStats = stats[commander];
+                const card = document.createElement('div');
+                card.className = 'stat-card';
+                card.innerHTML = `
+                    <h3>${commander}</h3>
+                    <div class="stat-item"><span class="stat-label">Morning Shifts:</span><span class="stat-value">${commanderStats.morning} weeks</span></div>
+                    <div class="stat-item"><span class="stat-label">Afternoon Shifts:</span><span class="stat-value">${commanderStats.afternoon} weeks</span></div>
+                    <div class="stat-item"><span class="stat-label">Night Shifts:</span><span class="stat-value">${commanderStats.night} weeks</span></div>
+                    <div class="stat-item"><span class="stat-label">Weekend Standby:</span><span class="stat-value">${commanderStats.weekend} weekends</span></div>
+                    <div class="stat-item"><span class="stat-label">Total Weeks:</span><span class="stat-value">${commanderStats.total} weeks</span></div>
+                `;
+                statsGrid.appendChild(card);
+            });
+            updateFilterDisplay();
+        }
+
+        function calculateStats() {
+            const stats = {};
+            commanders.forEach(cmd => {
+                stats[cmd] = { morning: 0, afternoon: 0, night: 0, weekend: 0, total: 0 };
+            });
+            const { start, end } = getFilterDateRange();
+            Object.keys(scheduleData).forEach(weekKey => {
+                const weekDate = new Date(weekKey);
+                if (start && weekDate < start) return;
+                if (end && weekDate > end) return;
+                const weekData = scheduleData[weekKey];
+                const morningCommander = weekData.monday.morning;
+                stats[morningCommander].morning++;
+                stats[morningCommander].total++;
+                const afternoon1Commander = weekData.monday.afternoon1;
+                const afternoon2Commander = weekData.monday.afternoon2;
+                stats[afternoon1Commander].afternoon++;
+                stats[afternoon1Commander].total++;
+                stats[afternoon2Commander].afternoon++;
+                stats[afternoon2Commander].total++;
+                const nightCommander = weekData.monday.night;
+                stats[nightCommander].night++;
+                stats[nightCommander].total++;
+                const weekendCommander = weekData.weekend;
+                stats[weekendCommander].weekend++;
+            });
+            return stats;
+        }
+
+        function getFilterDateRange() {
+            let start = null;
+            let end = new Date();
+            switch (statsFilter.type) {
+                case '3months':
+                    start = new Date();
+                    start.setMonth(start.getMonth() - 3);
+                    break;
+                case '6months':
+                    start = new Date();
+                    start.setMonth(start.getMonth() - 6);
+                    break;
+                case '9months':
+                    start = new Date();
+                    start.setMonth(start.getMonth() - 9);
+                    break;
+                case '1year':
+                    start = new Date();
+                    start.setFullYear(start.getFullYear() - 1);
+                    break;
+                case 'custom':
+                    start = statsFilter.start;
+                    end = statsFilter.end;
+                    break;
+            }
+            return { start, end };
+        }
+
+        function filterStats(period) {
+            statsFilter = { type: period, start: null, end: null };
+            updateStats();
+        }
+
+        function filterStatsCustom() {
+            const startDate = document.getElementById('customStartDate').value;
+            const endDate = document.getElementById('customEndDate').value;
+            if (!startDate || !endDate) {
+                alert('Please select both start and end dates.');
+                return;
+            }
+            statsFilter = {
+                type: 'custom',
+                start: new Date(startDate),
+                end: new Date(endDate)
+            };
+            updateStats();
+        }
+
+        function updateFilterDisplay() {
+            const display = document.getElementById('currentFilter');
+            const { start, end } = getFilterDateRange();
+            if (statsFilter.type === 'custom') {
+                display.textContent = `Showing: ${formatDate(start)} to ${formatDate(end)}`;
+            } else {
+                display.textContent = `Showing: Last ${statsFilter.type.replace('months', ' months').replace('year', ' year')}`;
+            }
+        }
+
+        function renderLogs() {
+            const logTable = document.getElementById('logTable');
+            logTable.innerHTML = '<h3>Recent Changes</h3>';
+            if (logData.length === 0) {
+                logTable.innerHTML += '<p>No changes recorded yet.</p>';
+                return;
+            }
+            const filteredLogs = filterLogsByDate();
+            filteredLogs.forEach(log => {
+                const logEntry = document.createElement('div');
+                logEntry.className = 'log-entry';
+                const timestamp = new Date(log.timestamp);
+                logEntry.innerHTML = `
+                    <div>
+                        <span class="log-timestamp">${timestamp.toLocaleString()}</span>
+                        <div class="log-action">${log.action}</div>
+                        ${log.reason ? `<div style="color:var(--text-secondary);font-size:12px;">Reason: ${log.reason}</div>` : ''}
+                    </div>
+                    <div class="log-user">👤 ${log.user}</div>
+                `;
+                logTable.appendChild(logEntry);
+            });
+        }
+
+        function filterLogsByDate() {
+            const startDate = document.getElementById('logStartDate').value;
+            const endDate = document.getElementById('logEndDate').value;
+            if (!startDate && !endDate) {
+                return logData;
+            }
+            return logData.filter(log => {
+                const logDate = new Date(log.timestamp);
+                const start = startDate ? new Date(startDate) : null;
+                const end = endDate ? new Date(endDate) : null;
+                if (start && logDate < start) return false;
+                if (end) {
+                    const endOfDay = new Date(end);
+                    endOfDay.setHours(23, 59, 59);
+                    if (logDate > endOfDay) return false;
+                }
+                return true;
+            });
+        }
+
+        function filterLogs() {
+            renderLogs();
+        }
+
+        function clearLogFilter() {
+            document.getElementById('logStartDate').value = '';
+            document.getElementById('logEndDate').value = '';
+            renderLogs();
+        }
+
+        function switchTab(tab) {
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.content-section').forEach(s => s.classList.remove('active'));
+            const activeTab = document.querySelector(`.tab[data-tab="${tab}"]`);
+            if (activeTab) activeTab.classList.add('active');
+            switch(tab) {
+                case 'schedule':
+                    document.getElementById('scheduleSection').classList.add('active');
+                    renderSchedule();
+                    break;
+                case 'stats':
+                    document.getElementById('statsSection').classList.add('active');
+                    updateStats();
+                    break;
+                case 'logs':
+                    document.getElementById('logsSection').classList.add('active');
+                    renderLogs();
+                    break;
+            }
+        }
+
+        function toggleTheme() {
+            const currentTheme = document.documentElement.getAttribute('data-theme');
+            const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
+            document.documentElement.setAttribute('data-theme', newTheme);
+            localStorage.setItem('theme', newTheme);
+        }
+
+        function saveToLocalStorage() {
+            localStorage.setItem('scheduleData', JSON.stringify(scheduleData));
+            localStorage.setItem('logData', JSON.stringify(logData));
+        }
+
+        function loadFromLocalStorage() {
+            const savedSchedule = localStorage.getItem('scheduleData');
+            const savedLogs = localStorage.getItem('logData');
+            if (savedSchedule) {
+                scheduleData = JSON.parse(savedSchedule);
+            }
+            if (savedLogs) {
+                logData = JSON.parse(savedLogs);
+            }
+        }
+
+        function exportSchedule() {
+            const dataToExport = {
+                schedule: scheduleData,
+                logs: logData,
+                exportDate: new Date().toISOString(),
+                version: '1.0'
+            };
+            const dataStr = JSON.stringify(dataToExport, null, 2);
+            const dataBlob = new Blob([dataStr], { type: 'application/json' });
+            const url = URL.createObjectURL(dataBlob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `shift-schedule-${new Date().toISOString().split('T')[0]}.json`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+            alert('Schedule exported successfully!');
+        }
+
+        window.onclick = function(event) {
+            const editModal = document.getElementById('editModal');
+            const userModal = document.getElementById('userModal');
+            if (event.target === editModal) {
+                closeModal();
+            }
+            if (event.target === userModal) {
+                closeUserModal();
+            }
+        }
+
+        document.addEventListener('keydown', function(event) {
+            if (event.key === 'Escape') {
+                closeModal();
+                closeUserModal();
+            }
+            if ((event.ctrlKey || event.metaKey) && event.key === 'ArrowLeft') {
+                event.preventDefault();
+                previousWeek();
+            }
+            if ((event.ctrlKey || event.metaKey) && event.key === 'ArrowRight') {
+                event.preventDefault();
+                nextWeek();
+            }
+        });
+    </script>
+</body>
+</html>
